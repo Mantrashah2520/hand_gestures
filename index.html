@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GestureOS — Hand Command Interface</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="scanline"></div>
+
+  <header>
+    <div class="logo">GESTURE<span>OS</span></div>
+    <div class="status-bar">
+      <span class="dot" id="camDot"></span>
+      <span id="camStatus">Camera OFF</span>
+      <span class="divider">|</span>
+      <span class="dot model-dot" id="modelDot"></span>
+      <span id="modelStatus">Model Loading…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="cam-panel">
+      <div class="cam-frame">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+        <div class="scan-line" id="scanLine"></div>
+      </div>
+      <button id="startBtn" class="btn-primary">▶ START CAMERA</button>
+    </section>
+
+    <section class="info-panel">
+      <div class="gesture-display">
+        <div class="gesture-label">DETECTED GESTURE</div>
+        <div class="gesture-name" id="gestureName">—</div>
+        <div class="confidence-bar-wrap">
+          <div class="confidence-bar" id="confidenceBar"></div>
+        </div>
+        <div class="confidence-val" id="confidenceVal">0%</div>
+      </div>
+
+      <div class="command-display">
+        <div class="cmd-label">EXECUTING COMMAND</div>
+        <div class="cmd-name" id="cmdName">Waiting…</div>
+        <div class="cmd-desc" id="cmdDesc">Point camera at your hand to begin.</div>
+      </div>
+
+      <div class="predictions-list" id="predList"></div>
+
+      <div class="log-box">
+        <div class="log-label">COMMAND LOG</div>
+        <ul id="logList"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- Config modal -->
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <div class="modal-title">⚙ CONFIGURE MODEL</div>
+      <label>Teachable Machine Model URL</label>
+      <input type="text" id="modelUrlInput" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXX/" />
+      <div class="modal-hint">Paste the URL from your exported Teachable Machine project.</div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="cancelModal">Cancel</button>
+        <button class="btn-primary" id="saveModal">Load Model</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="settings-btn" id="settingsBtn" title="Configure Model">⚙</button>
+
+  <!-- Teachable Machine + TF.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
