@@ -4,7 +4,114 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>GestureOS — Hand Command Interface</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #060a0f;
+      --surface: #0d1520;
+      --border: #1a3a5c;
+      --accent: #00d4ff;
+      --accent2: #ff3e6c;
+      --accent3: #39ff14;
+      --text: #c8e6ff;
+      --muted: #4a6d8c;
+      --font-mono: 'Share Tech Mono', monospace;
+      --font-display: 'Orbitron', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-mono); overflow-x: hidden; }
+
+    .scanline {
+      pointer-events: none; position: fixed; inset: 0; z-index: 999;
+      background: repeating-linear-gradient(to bottom, transparent 0px, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px);
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 32px; border-bottom: 1px solid var(--border);
+      background: rgba(13,21,32,0.95); position: sticky; top: 0; z-index: 100; backdrop-filter: blur(8px);
+    }
+    .logo { font-family: var(--font-display); font-size: 1.4rem; font-weight: 900; letter-spacing: 0.15em; color: var(--accent); text-shadow: 0 0 20px rgba(0,212,255,0.6); }
+    .logo span { color: var(--accent2); }
+    .status-bar { display: flex; align-items: center; gap: 10px; font-size: 0.78rem; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; transition: background 0.3s, box-shadow 0.3s; }
+    .dot.active { background: var(--accent3); box-shadow: 0 0 8px var(--accent3); }
+    .model-dot.ready { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .divider { color: var(--border); }
+
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; padding: 32px; max-width: 1200px; margin: 0 auto; min-height: calc(100vh - 70px); align-items: start; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; padding: 16px; gap: 20px; } header { padding: 14px 16px; } .logo { font-size: 1rem; } }
+
+    .cam-panel { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+    .cam-frame { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border: 1px solid var(--border); overflow: hidden; }
+    .cam-frame video, .cam-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    canvas { opacity: 0; }
+    .corner { position: absolute; width: 24px; height: 24px; border-color: var(--accent); border-style: solid; z-index: 2; }
+    .corner.tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; }
+    .corner.tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; }
+    .corner.bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; }
+    .corner.br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; }
+    .cam-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 0.8rem; letter-spacing: 0.1em; }
+    .cam-placeholder .cam-icon { font-size: 3rem; opacity: 0.3; }
+    .cam-placeholder.hidden { display: none; }
+    .scan-line { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); box-shadow: 0 0 12px var(--accent); z-index: 3; top: 0; animation: scan 2.5s linear infinite; opacity: 0; transition: opacity 0.3s; }
+    .scan-line.active { opacity: 1; }
+    @keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+
+    .btn-primary { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.12em; background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 12px 28px; cursor: pointer; transition: all 0.2s; text-transform: uppercase; position: relative; overflow: hidden; width: 100%; }
+    .btn-primary::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform 0.2s; z-index: -1; }
+    .btn-primary:hover:not(:disabled) { color: #000; }
+    .btn-primary:hover:not(:disabled)::before { transform: scaleX(1); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { font-family: var(--font-display); font-size: 0.8rem; background: transparent; border: 1px solid var(--muted); color: var(--muted); padding: 10px 20px; cursor: pointer; transition: all 0.2s; }
+    .btn-secondary:hover { border-color: var(--text); color: var(--text); }
+
+    .info-panel { display: flex; flex-direction: column; gap: 16px; }
+    .gesture-display, .command-display, .log-box { border: 1px solid var(--border); background: var(--surface); padding: 20px; }
+    .section-label { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; font-family: var(--font-display); }
+    .gesture-name { font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--accent); text-shadow: 0 0 20px rgba(0,212,255,0.4); min-height: 2.5rem; transition: all 0.2s; word-break: break-all; }
+    .confidence-bar-wrap { margin-top: 12px; height: 4px; background: var(--border); }
+    .confidence-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent3)); box-shadow: 0 0 8px var(--accent); transition: width 0.3s ease; }
+    .confidence-val { font-size: 0.75rem; color: var(--muted); margin-top: 6px; text-align: right; }
+    .cmd-name { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; color: var(--accent2); text-shadow: 0 0 12px rgba(255,62,108,0.4); margin-bottom: 6px; transition: text-shadow 0.3s; }
+    .cmd-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+
+    .predictions-list { display: flex; flex-direction: column; gap: 6px; }
+    .pred-item { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--border); background: var(--surface); font-size: 0.78rem; }
+    .pred-label { flex: 1; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pred-bar-wrap { flex: 2; height: 3px; background: var(--border); }
+    .pred-bar { height: 100%; background: var(--accent); transition: width 0.3s ease; }
+    .pred-pct { width: 38px; text-align: right; color: var(--muted); font-size: 0.72rem; }
+
+    .log-box { max-height: 160px; overflow-y: auto; }
+    .log-box::-webkit-scrollbar { width: 4px; }
+    .log-box::-webkit-scrollbar-track { background: var(--bg); }
+    .log-box::-webkit-scrollbar-thumb { background: var(--border); }
+    #logList { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+    #logList li { font-size: 0.73rem; color: var(--muted); padding: 3px 0; border-bottom: 1px solid rgba(26,58,92,0.3); }
+    #logList li span { color: var(--accent3); margin-right: 8px; }
+
+    .settings-btn { position: fixed; bottom: 24px; right: 24px; width: 48px; height: 48px; border: 1px solid var(--border); background: var(--surface); color: var(--accent); font-size: 1.2rem; cursor: pointer; transition: all 0.2s; z-index: 200; }
+    .settings-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(4px); z-index: 500; align-items: center; justify-content: center; }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); padding: 32px; width: 90%; max-width: 500px; display: flex; flex-direction: column; gap: 14px; }
+    .modal-title { font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: var(--accent); letter-spacing: 0.1em; }
+    .modal label { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+    .modal input { font-family: var(--font-mono); background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; font-size: 0.85rem; width: 100%; outline: none; transition: border-color 0.2s; }
+    .modal input:focus { border-color: var(--accent); }
+    .modal-hint { font-size: 0.72rem; color: var(--muted); line-height: 1.6; }
+    .modal-hint code { color: var(--accent); }
+    .modal-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 8px; }
+
+    .toast { position: fixed; bottom: 90px; right: 24px; background: var(--surface); border: 1px solid var(--accent3); color: var(--accent3); font-family: var(--font-mono); font-size: 0.78rem; padding: 10px 18px; z-index: 300; opacity: 0; transform: translateY(10px); transition: all 0.3s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.04); } 100% { transform: scale(1); } }
+    .pulse { animation: pulse 0.4s ease; }
+  </style>
 </head>
 <body>
   <div class="scanline"></div>
@@ -16,7 +123,7 @@
       <span id="camStatus">Camera OFF</span>
       <span class="divider">|</span>
       <span class="dot model-dot" id="modelDot"></span>
-      <span id="modelStatus">Model Loading…</span>
+      <span id="modelStatus">No model loaded</span>
     </div>
   </header>
 
@@ -25,59 +132,219 @@
       <div class="cam-frame">
         <video id="webcam" autoplay playsinline muted></video>
         <canvas id="overlay"></canvas>
-        <div class="corner tl"></div>
-        <div class="corner tr"></div>
-        <div class="corner bl"></div>
-        <div class="corner br"></div>
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+        <div class="cam-placeholder" id="camPlaceholder">
+          <div class="cam-icon">📷</div>
+          <div>CAMERA INACTIVE</div>
+        </div>
         <div class="scan-line" id="scanLine"></div>
       </div>
-      <button id="startBtn" class="btn-primary">▶ START CAMERA</button>
+      <button id="startBtn" class="btn-primary" disabled>▶ START CAMERA</button>
     </section>
 
     <section class="info-panel">
       <div class="gesture-display">
-        <div class="gesture-label">DETECTED GESTURE</div>
+        <div class="section-label">Detected Gesture</div>
         <div class="gesture-name" id="gestureName">—</div>
-        <div class="confidence-bar-wrap">
-          <div class="confidence-bar" id="confidenceBar"></div>
-        </div>
-        <div class="confidence-val" id="confidenceVal">0%</div>
+        <div class="confidence-bar-wrap"><div class="confidence-bar" id="confidenceBar"></div></div>
+        <div class="confidence-val" id="confidenceVal">Confidence: 0%</div>
       </div>
 
       <div class="command-display">
-        <div class="cmd-label">EXECUTING COMMAND</div>
+        <div class="section-label">Executing Command</div>
         <div class="cmd-name" id="cmdName">Waiting…</div>
-        <div class="cmd-desc" id="cmdDesc">Point camera at your hand to begin.</div>
+        <div class="cmd-desc" id="cmdDesc">Load a model and start the camera to begin.</div>
       </div>
 
       <div class="predictions-list" id="predList"></div>
 
       <div class="log-box">
-        <div class="log-label">COMMAND LOG</div>
-        <ul id="logList"></ul>
+        <div class="section-label">Command Log</div>
+        <ul id="logList"><li data-empty="1">No commands fired yet.</li></ul>
       </div>
     </section>
   </main>
 
-  <!-- Config modal -->
   <div class="modal-bg" id="modalBg">
     <div class="modal">
-      <div class="modal-title">⚙ CONFIGURE MODEL</div>
+      <div class="modal-title">⚙ Configure Model</div>
       <label>Teachable Machine Model URL</label>
       <input type="text" id="modelUrlInput" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXX/" />
-      <div class="modal-hint">Paste the URL from your exported Teachable Machine project.</div>
+      <div class="modal-hint">
+        In Teachable Machine → <strong>Export Model</strong> → <strong>Upload (shareable link)</strong> → copy the URL.<br>
+        It must end with a <code>/</code>
+      </div>
       <div class="modal-actions">
         <button class="btn-secondary" id="cancelModal">Cancel</button>
-        <button class="btn-primary" id="saveModal">Load Model</button>
+        <button class="btn-primary" id="saveModal" style="width:auto;padding:10px 24px">Load Model</button>
       </div>
     </div>
   </div>
 
+  <div class="toast" id="toast"></div>
   <button class="settings-btn" id="settingsBtn" title="Configure Model">⚙</button>
 
-  <!-- Teachable Machine + TF.js -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
-  <script src="app.js"></script>
+  <script>
+    // ── COMMAND MAP — keys must match your Teachable Machine class labels exactly ──
+    const COMMAND_MAP = {
+      "thumbs_up":   { name: "Volume Up",    desc: "Increases system volume.",  action: () => fireKey("ArrowUp") },
+      "thumbs_down": { name: "Volume Down",  desc: "Decreases system volume.",  action: () => fireKey("ArrowDown") },
+      "open_palm":   { name: "Play / Pause", desc: "Toggles media playback.",   action: () => fireKey(" ") },
+      "fist":        { name: "Stop",         desc: "Stops current action.",     action: () => fireKey("Escape") },
+      "peace":       { name: "Screenshot",   desc: "Captures screenshot.",      action: () => fireKey("s", {ctrlKey: true}) },
+      "point_up":    { name: "Scroll Up",    desc: "Scrolls the page up.",      action: () => fireKey("PageUp") },
+      "point_down":  { name: "Scroll Down",  desc: "Scrolls the page down.",    action: () => fireKey("PageDown") },
+      "ok":          { name: "Confirm",      desc: "Sends Enter key.",          action: () => fireKey("Enter") },
+      // Add more: "your_class_label": { name: "...", desc: "...", action: () => fireKey("...") }
+    };
+    const IDLE_CLASS           = "idle";
+    const CONFIDENCE_THRESHOLD = 0.80;
+    const DEBOUNCE_MS          = 1500;
+
+    let model = null, isRunning = false, lastCmdTime = 0, animFrame = null;
+
+    const $ = id => document.getElementById(id);
+    const video = $("webcam"), startBtn = $("startBtn"), gestureName = $("gestureName");
+    const confidenceBar = $("confidenceBar"), confidenceVal = $("confidenceVal");
+    const cmdName = $("cmdName"), cmdDesc = $("cmdDesc"), predList = $("predList");
+    const logList = $("logList"), scanLine = $("scanLine"), camDot = $("camDot");
+    const camStatus = $("camStatus"), modelDot = $("modelDot"), modelStatus = $("modelStatus");
+    const settingsBtn = $("settingsBtn"), modalBg = $("modalBg");
+    const modelUrlInput = $("modelUrlInput"), cancelModal = $("cancelModal"), saveModal = $("saveModal");
+    const camPlaceholder = $("camPlaceholder"), toastEl = $("toast");
+
+    function showToast(msg, ms = 2500) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      setTimeout(() => toastEl.classList.remove("show"), ms);
+    }
+
+    async function loadModel(url) {
+      if (!url) { setModelStatus("No URL — click ⚙ to configure", false); return; }
+      setModelStatus("Loading…", false);
+      startBtn.disabled = true;
+      try {
+        const base = url.endsWith("/") ? url : url + "/";
+        model = await tmImage.load(base + "model.json", base + "metadata.json");
+        setModelStatus("Model Ready ✓", true);
+        buildPredList();
+        startBtn.disabled = false;
+        showToast("✓ Model loaded!");
+      } catch(e) {
+        console.error(e);
+        setModelStatus("Load failed — check URL", false);
+        showToast("✗ Failed: " + e.message, 4000);
+      }
+    }
+
+    function buildPredList() {
+      predList.innerHTML = "";
+      const labels = model.getClassLabels ? model.getClassLabels() : [];
+      for (let i = 0; i < model.getTotalClasses(); i++) {
+        const div = document.createElement("div");
+        div.className = "pred-item"; div.id = "pred-" + i;
+        div.innerHTML = `<span class="pred-label">${labels[i] || "Class "+i}</span><div class="pred-bar-wrap"><div class="pred-bar" style="width:0%"></div></div><span class="pred-pct">0%</span>`;
+        predList.appendChild(div);
+      }
+    }
+
+    async function startCamera() {
+      if (!model) { showToast("Load a model first via ⚙"); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:"user" }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        isRunning = true;
+        camPlaceholder.classList.add("hidden");
+        startBtn.textContent = "⏹ STOP CAMERA";
+        startBtn.onclick = stopCamera;
+        setCamStatus(true);
+        scanLine.classList.add("active");
+        loop();
+      } catch(err) { showToast("Camera error: " + err.message, 4000); }
+    }
+
+    function stopCamera() {
+      isRunning = false;
+      cancelAnimationFrame(animFrame);
+      if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+      camPlaceholder.classList.remove("hidden");
+      startBtn.textContent = "▶ START CAMERA";
+      startBtn.onclick = startCamera;
+      setCamStatus(false);
+      scanLine.classList.remove("active");
+      gestureName.textContent = "—"; confidenceBar.style.width = "0%";
+      confidenceVal.textContent = "Confidence: 0%";
+      cmdName.textContent = "Waiting…"; cmdDesc.textContent = "Start the camera to begin.";
+    }
+
+    async function loop() {
+      if (!isRunning) return;
+      if (video.readyState >= 2) {
+        try {
+          const preds = await model.predict(video);
+          const top = preds.reduce((a,b) => a.probability > b.probability ? a : b);
+          gestureName.textContent = top.className;
+          const pct = Math.round(top.probability * 100);
+          confidenceBar.style.width = pct + "%";
+          confidenceVal.textContent = "Confidence: " + pct + "%";
+          preds.forEach((p, i) => {
+            const row = document.getElementById("pred-" + i); if (!row) return;
+            const v = Math.round(p.probability * 100);
+            row.querySelector(".pred-label").textContent = p.className;
+            row.querySelector(".pred-bar").style.width = v + "%";
+            row.querySelector(".pred-pct").textContent = v + "%";
+          });
+          const now = Date.now();
+          if (now - lastCmdTime >= DEBOUNCE_MS && top.probability >= CONFIDENCE_THRESHOLD && top.className.toLowerCase() !== IDLE_CLASS) {
+            const cmd = COMMAND_MAP[top.className];
+            if (cmd) {
+              lastCmdTime = now;
+              cmdName.textContent = cmd.name; cmdDesc.textContent = cmd.desc;
+              cmdName.style.textShadow = "0 0 30px rgba(255,62,108,1)";
+              setTimeout(() => cmdName.style.textShadow = "", 500);
+              gestureName.classList.add("pulse");
+              setTimeout(() => gestureName.classList.remove("pulse"), 400);
+              cmd.action();
+              const li = document.createElement("li");
+              const empty = logList.querySelector("[data-empty]"); if (empty) empty.remove();
+              li.innerHTML = `<span>${new Date().toLocaleTimeString()}</span>${top.className} → ${cmd.name} (${pct}%)`;
+              logList.prepend(li);
+              while (logList.children.length > 40) logList.lastChild.remove();
+              showToast("⚡ " + cmd.name, 1200);
+            }
+          }
+        } catch(e) {}
+      }
+      animFrame = requestAnimationFrame(loop);
+    }
+
+    function fireKey(key, mods = {}) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...mods }));
+      window.parent?.postMessage({ type: "gesture_command", key, ...mods }, "*");
+    }
+
+    function setCamStatus(on) { camDot.classList.toggle("active", on); camStatus.textContent = on ? "Camera ACTIVE" : "Camera OFF"; }
+    function setModelStatus(msg, ready) { modelStatus.textContent = msg; modelDot.classList.toggle("ready", ready); }
+
+    settingsBtn.addEventListener("click", () => { modelUrlInput.value = localStorage.getItem("tm_model_url") || ""; modalBg.classList.add("open"); });
+    cancelModal.addEventListener("click", () => modalBg.classList.remove("open"));
+    modalBg.addEventListener("click", e => { if (e.target === modalBg) modalBg.classList.remove("open"); });
+    saveModal.addEventListener("click", async () => {
+      const url = modelUrlInput.value.trim();
+      if (!url) { showToast("Please enter a URL"); return; }
+      localStorage.setItem("tm_model_url", url);
+      modalBg.classList.remove("open");
+      await loadModel(url);
+    });
+
+    startBtn.addEventListener("click", startCamera);
+    const saved = localStorage.getItem("tm_model_url");
+    if (saved) loadModel(saved);
+    else setModelStatus("No model — click ⚙ to configure", false);
+  </script>
 </body>
 </html>
